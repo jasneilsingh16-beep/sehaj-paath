@@ -140,6 +140,7 @@
   function show(n, o) {
     o = o || {};
     if (typeof hideGloss === "function") hideGloss();
+    if (bmode) { bmode = null; document.documentElement.classList.remove("inbani"); $("angG").classList.remove("en"); }
     n = clamp(Math.round(n), 1, LAST);
     if (st.lineA !== n) { st.line = ""; st.lineA = n; }
     st.pos = n; save(); angT = 0; showBars();
@@ -188,8 +189,36 @@
       reader.innerHTML = '<div class="err">Could not load Ang ' + n + ". Check the connection once, then it works offline.</div>";
     });
   }
-  function goNext() { if (st.pos >= LAST) return; notePace(); if (st.pos === st.done + 1) st.done = st.pos; show(st.pos + 1); }
-  function goPrev() { show(st.pos - 1); }
+  /* ---------- bani page: one bani, in recitation order, as one continuous page (from the gutka) ---------- */
+  var bmode = null, baniCache = {};
+  function openBani(f) {
+    closePanel(); hideGloss();
+    if (!baniCache[f]) baniCache[f] = getJSON(f).catch(function (e) { delete baniCache[f]; throw e; });
+    var my = ++seq; selId = null;
+    baniCache[f].then(function (b) {
+      if (my !== seq) return;
+      bmode = { f: f, n: b.n };
+      document.documentElement.classList.add("inbani");
+      $("angG").textContent = b.g || ""; $("angSub").textContent = b.g ? b.n : "";
+      $("angG").classList.toggle("en", !b.g); if (!b.g) $("angG").textContent = b.n;
+      $("ctxL").textContent = "\u2039 Back to your paath \u00b7 Ang " + st.pos;
+      cur = { n: 0, items: b.rows };
+      studyCur = {}; heads = [];
+      b.rows.forEach(function (r) { if (r[6] && r[6].length) studyCur[r[4]] = [["gl", r[6]]]; });
+      var h = (b.by || b.note ? '<div class="bhead">' + (b.by ? "<b>" + esc(b.by) + "</b>" : "") + (b.note ? "<small>" + esc(b.note) + "</small>" : "") + "</div>" : "") +
+        b.rows.map(function (r) { var gl = r[6] && r[6].length ? r[6] : null; return gl ? tukHtml(r).replace(/(<div class="g[^"]*" lang="pa">)[\s\S]*?(<\/div>)/, function (m, a, z) { return a + gm(r[1], st.lari, st.vish, gl) + z; }) : tukHtml(r); }).join("");
+      h += '<div class="endcap"><div class="orn" lang="pa">॥</div>' + esc(b.n) + ' complete<button id="endBack" class="nextcard"><span>Back to your paath</span><b>Ang ' + st.pos + '</b><i>&rsaquo;</i></button></div>';
+      reader.innerHTML = h;
+      $("endBack").addEventListener("click", leaveBani);
+      window.scrollTo(0, 0); lastY = 0; showBars();
+    }).catch(function () {
+      if (my === seq) reader.innerHTML = '<div class="err">Could not load this bani. Check the connection once, then it works offline.</div>';
+    });
+  }
+  function leaveBani() { show(st.pos, { resume: true }); }
+
+  function goNext() { if (bmode || st.pos >= LAST) return; notePace(); if (st.pos === st.done + 1) st.done = st.pos; show(st.pos + 1); }
+  function goPrev() { if (!bmode) show(st.pos - 1); }
 
   /* ---------- shabad strip: which raag / Guru / ghar you are in, kept in view while scrolling ---------- */
   var heads = [], ctxPrev = { b: "", t: "" }, ctxShown = null, ctxRaf = 0;
@@ -218,6 +247,7 @@
     updateCtx();
   }
   function updateCtx() {
+    if (bmode) return;
     var line = $("ctx").getBoundingClientRect().bottom + 6, b = ctxPrev.b, t = ctxPrev.t, i, l;
     for (i = 0; i < heads.length; i++) {
       if (heads[i].el.getBoundingClientRect().top > line) break;
@@ -384,14 +414,14 @@
     if (b) {
       if (!it) return;
       if (b.dataset.act === "save") {
-        favTouch(id, cur.n, it[1], it[2], { s: fav[id] && fav[id].s ? 0 : 1 });
+        favTouch(id, it[5] || cur.n, it[1], it[2], { s: fav[id] && fav[id].s ? 0 : 1 });
         paintMarks(id); var a = el.querySelector(".act"); if (a) a.outerHTML = actHtml(id);
       } else if (b.dataset.act === "note") {
-        openNote(id, cur.n, it[1], it[2], "close");
+        openNote(id, it[5] || cur.n, it[1], it[2], "close");
       } else if (b.dataset.act === "study") {
         openStudy(id, it);
       } else if (b.dataset.act === "copy") {
-        copyText(it[1].replace(/[;.,]/g, "") + "\n" + it[2] + "\n(Ang " + cur.n + ")", function (ok) { b.textContent = ok ? "Copied" : "Hold to copy"; });
+        copyText(it[1].replace(/[;.,]/g, "") + "\n" + it[2] + "\n(" + (bmode ? bmode.n + (it[5] ? ", Ang " + it[5] : "") : "Ang " + cur.n) + ")", function (ok) { b.textContent = ok ? "Copied" : "Hold to copy"; });
       }
       return;
     }
@@ -548,7 +578,11 @@
     var t = segs.slice(0, 4).map(function (s) { return s[0] === s[1] ? s[0] : s[0] + "–" + s[1]; }).join(", ");
     return (segs.length > 4 ? t + ", …" : t);
   }
-  function baniHtml(b) { return '<button class="nm" data-act="go" data-a="' + b.s[0][0] + '"><span>' + esc(b.n) + '</span><small>Ang ' + esc(segText(b.s)) + "</small></button>"; }
+  function baniSub(b) { if (b.sub) return b.sub; return b.grp !== "other" && !b.a ? (b.n === "Ardas" ? "Ardas" : "Dasam Granth") : b.s.length ? "Ang " + segText(b.s) : ""; }
+  function baniHtml(b) {
+    return '<button class="bn" data-act="bani" data-f="' + esc(b.f) + '">' + (b.g ? '<span class="bg" lang="pa">' + esc(b.g) + "</span>" : "") +
+      '<span class="be">' + esc(b.n) + "</span><small>" + esc(baniSub(b)) + '</small><i aria-hidden="true">&rsaquo;</i></button>';
+  }
   function contHtml(c) { return '<button class="nm" data-act="go" data-a="' + c.a + '"><span>' + esc(c.l) + '</span><small>Ang ' + c.a + "</small></button>"; }
   function resHtml(r) {
     var f = fav[r.id];
@@ -575,14 +609,16 @@
 
   /* Side menu: where you are in the Granth (the raag or section you are in, and where the next begins), banis, recent */
   function openDrawer() {
-    openPanel("nav", "Contents"); renderDrawer();
+    openPanel("nav", "Banis and contents"); renderDrawer();
     getIndex().then(function (d) { browseData = d; if (mode === "nav" && !sheet.hidden) renderDrawer(); }).catch(function () {});
   }
   function renderDrawer() {
-    var s = '<div class="dq"><button data-act="mMenu">Today and settings</button><button data-act="mSearch">Search</button><button data-act="mSaved">Saved</button></div>';
-    var rec = (st.rec || []).filter(function (x) { return x !== st.pos; }).slice(0, 6);
-    if (rec.length) s += '<h4>Recent</h4><div class="chips">' + rec.map(function (x) { return '<button data-act="go" data-a="' + x + '">Ang ' + x + "</button>"; }).join("") + "</div>";
+    var s = '<button class="cont" data-act="go" data-a="' + st.pos + '"><span>Continue your paath</span><b>Ang ' + st.pos + '</b><i aria-hidden="true">&rsaquo;</i></button>';
     if (browseData) {
+      var B = browseData.banis, grp = function (g) { return B.filter(function (b) { return b.grp === g; }).map(baniHtml).join(""); };
+      s += '<h4>Nitnem</h4><div class="bl">' + grp("nitnem") + "</div>";
+      s += '<h4>Sundar Gutka</h4><div class="bl">' + grp("gutka") + "</div>";
+      s += '<details class="more"><summary>More banis</summary><div class="bl">' + grp("other") + "</div></details>";
       var C = browseData.contents, here = -1, i;
       for (i = 0; i < C.length; i++) if (C[i].a <= st.pos) here = i;
       if (here >= 0) {
@@ -590,13 +626,13 @@
         s += '<div class="where"><small>You are in</small><b>' + esc(C[here].l) + "</b><small>Began at Ang " + C[here].a +
           (nx ? " &middot; next section starts at Ang " + nx.a + " (" + (nx.a - st.pos) + " angs on)" : "") + "</small></div>";
       }
-      s += "<h4>Raags and sections</h4>" + C.map(function (c, j) {
+      s += '<details class="more"><summary>Raags and sections</summary>' + C.map(function (c, j) {
         return '<button class="nm' + (j === here ? " here" : "") + '" data-act="go" data-a="' + c.a + '"><span>' + esc(c.l) + "</span><small>Ang " + c.a + "</small></button>";
-      }).join("");
-      s += "<h4>Banis</h4>" + browseData.banis.map(baniHtml).join("");
+      }).join("") + "</details>";
     } else s += '<p class="small hint">Loading contents&hellip;</p>';
+    var rec = (st.rec || []).filter(function (x) { return x !== st.pos; }).slice(0, 6);
+    if (rec.length) s += '<h4>Recent angs</h4><div class="chips">' + rec.map(function (x) { return '<button data-act="go" data-a="' + x + '">Ang ' + x + "</button>"; }).join("") + "</div>";
     body.innerHTML = s;
-    var h = body.querySelector(".nm.here"); if (h) sheet.scrollTop = h.offsetTop - sheet.clientHeight / 2;
   }
   function openNote(id, a, g, e, back) {
     var f = fav[id];
@@ -789,6 +825,7 @@
       st[key] = clamp(st[key] + (+t.dataset.d), lim[0], lim[1]); save(); rerender(); return;
     }
     if (act === "go") { goTo(+t.dataset.a, t.dataset.id); return; }
+    if (act === "bani") { openBani(t.dataset.f); return; }
     if (act === "more") { moreN += 60; runAndShow(); return; }
     if (act === "mMenu") { openMenu(); return; }
     if (act === "mSearch") { openSearch(); return; }
@@ -904,6 +941,7 @@
 
   /* tap the shabad strip: English on/off, staying on the same tuk */
   $("ctx").addEventListener("click", function () {
+    if (bmode) { leaveBani(); return; }
     var id = topTuk(); st.eng = !st.eng; save(); show(st.pos, { anchor: id, keep: true });
   });
 

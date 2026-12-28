@@ -319,3 +319,43 @@ html.nobars #nav { transform: translateY(100%); }
 .pw span[lang="pa"] { font-family: "Gurmukhi", sans-serif; }
 #sheet.drawer { overflow-x: hidden; }
 #sheet.drawer .nm small { white-space: normal; text-align: right; max-width: 45%; }
+
+/* side menu: continue button, bani rows (Gurmukhi title over English), collapsible groups */
+#sheet.drawer h4 { margin: 20px 0 6px; }
+.cont {
+  display: flex; align-items: center; gap: 10px; width: 100%; margin: 6px 0 4px; padding: 14px 16px;
+  border-radius: 14px; background: var(--accent); color: var(--bg); font-size: 16px; text-align: left;
+}
+.cont b { margin-left: auto; font-weight: 700; }
+.cont i { font-style: normal; font-size: 26px; line-height: 1; }
+.bl { border-top: 1px solid var(--rule); }
+.bn {
+  display: grid; grid-template-columns: 1fr auto; grid-template-areas: "g i" "e i" "s i";
+  width: 100%; text-align: left; padding: 10px 2px; border-bottom: 1px solid var(--rule); column-gap: 10px; min-height: 52px;
+}
+.bn .bg { grid-area: g; font: 600 19px/1.35 "Gurmukhi", sans-serif; color: var(--ink); }
+.bn .be { grid-area: e; font-size: 15px; color: var(--ink-soft); }
+.bn:not(:has(.bg)) .be { grid-area: g; font-size: 16px; color: var(--ink); }
+.bn small { grid-area: s; font-size: 12px; color: var(--ink-faint); }
+.bn i { grid-area: i; align-self: center; font-style: normal; font-size: 24px; color: var(--accent); }
+details.more { margin-top: 16px; border-top: 1px solid var(--rule); }
+details.more > summary {
+  list-style: none; cursor: pointer; padding: 14px 2px; font-size: 12px; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--ink-faint); font-weight: 600; display: flex; justify-content: space-between;
+}
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::after { content: "+"; font-size: 18px; color: var(--accent); letter-spacing: 0; }
+details.more[open] > summary::after { content: "\2212"; }
+
+/* reading a bani: header shows its name, the strip is the way back, no ang arrows */
+html.inbani .ang-word, html.inbani .today { display: none; }
+html.inbani #nav { display: none; }
+html.inbani body { padding-bottom: calc(env(safe-area-inset-bottom) + 24px); }
+html.inbani #ctx { text-transform: none; letter-spacing: 0.02em; font-size: 14px; }
+#angG.en { font: 600 19px/1.2 ui-serif, Georgia, serif; }
+.bhead { text-align: center; padding: 14px 0 4px; font-family: system-ui, sans-serif; }
+.bhead b { display: block; font-size: 15px; color: var(--accent); font-weight: 600; }
+.bhead small { display: block; margin-top: 4px; font-size: 12px; color: var(--ink-faint); line-height: 1.4; }
+html.inbani .ang-num { font-size: 22px; white-space: nowrap; }
+html.inbani .ang-btn { min-width: 0; overflow: hidden; }
+html.inbani .ang-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
